@@ -8,6 +8,7 @@
   <link rel="icon" type="image/png" href="assets/KB.png">
   <link rel="stylesheet" href="style.css?v=iletisim-20261211">
   <link rel="stylesheet" href="products-page.css?v=toolbar-compact-2">
+  <link rel="stylesheet" href="shop-ui.css?v=vitrin-1">
 </head>
 <body>
   <header class="site-header">
@@ -21,7 +22,7 @@
         <a href="/products.html">Katalog</a>
         <a href="/#hakkimizda">Hakkımızda</a>
         <a href="/#iletisim">İletişim</a>
-        <a class="cart-btn" href="/#top">Sepet <span id="catalogCartCount">0</span></a>
+        <a class="cart-btn" href="/?sepet=1">Sepet <span id="catalogCartCount">0</span></a>
       </nav>
       <button class="menu-toggle" id="menuToggle" aria-label="Menüyü aç" aria-expanded="false">☰</button>
     </div>
@@ -32,7 +33,7 @@
       <div class="container">
         <span class="kicker">Karesi Beyi kataloğu</span>
         <h1>Lezzetinizi seçin.</h1>
-        <p>Günlük sofralarınıza eşlik edecek ürünleri keşfedin.</p>
+        <p>Ürünlere dokunun, yakından bakın; sofranıza yakışanı sepetinize ekleyin.</p>
       </div>
     </section>
     <section class="catalog-section">
@@ -40,11 +41,22 @@
         <div class="catalog-toolbar">
           <label class="catalog-search">
             <span>Ürün ara</span>
-            <input id="productSearch" type="search" placeholder="Kahve, kuruyemiş, kolonya..." autocomplete="off">
+            <input id="productSearch" type="search" placeholder="Erişte, kuruyemiş, kolonya..." autocomplete="off">
           </label>
           <div class="catalog-filters" id="categoryFilters" aria-label="Ürün kategorileri"></div>
         </div>
-        <div id="catalogGrid" class="catalog-grid"></div>
+        <div class="kb-sort">
+          <span id="resultCount" aria-live="polite"></span>
+          <label>Sırala
+            <select id="sortSelect">
+              <option value="onerilen">Önerilen</option>
+              <option value="fiyat-artan">Fiyat: Düşükten yükseğe</option>
+              <option value="fiyat-azalan">Fiyat: Yüksekten düşüğe</option>
+              <option value="isim">İsim (A-Z)</option>
+            </select>
+          </label>
+        </div>
+        <div id="catalogGrid" class="kb-grid"></div>
       </div>
     </section>
   </main>
@@ -63,6 +75,7 @@
       <div class="footer-copy">© <span id="year"></span> Karesi Beyi · Sofranızda Güven, Markamızda Kalite</div>
     </div>
   </footer>
-  <script src="products-page.js"></script>
+  <script src="shop-ui.js?v=vitrin-1"></script>
+  <script src="products-page.js?v=vitrin-1"></script>
 </body>
 </html>

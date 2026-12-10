@@ -1,74 +1,68 @@
 const API_BASE = "";
+const UI = window.ShopUI;
 let products = [];
-let selectedCategory = "all";
 let cart = JSON.parse(localStorage.getItem("kb_cart") || "[]");
-const categories = [
-  ["all", "Tümü"],
-  ["unlu-mamuller", "Unlu Mamüller"],
-  ["kuruyemisler", "Kuruyemişler"],
-  ["kurabiyeler", "Kurabiyeler"],
-  ["helvalar", "Helvalar"],
-  ["drajeler", "Drajeler"],
-  ["kolonyalar", "Kolonyalar"]
-];
-const categoryProducts = {
-  "unlu-mamuller": ["midye", "sebzeli-mini-midye-makarna", "eriste", "sebzeli-eriste"],
-  kuruyemisler: ["karisik", "ozel-karisik", "ozel-karisik-kuruyemis"],
-  kurabiyeler: ["beze", "sade-beze", "kurabiye", "tatli-kurabiye"],
-  helvalar: ["tahin", "tahin-uzum-pekmezi"],
-  drajeler: ["draje", "draje-cesitleri"],
-  kolonyalar: ["kolonya", "zeytin-cicegi-kolonyasi"]
-};
+
+const params = new URLSearchParams(location.search);
+let selectedCategory = UI.CATEGORIES.some((c) => c.id === params.get("kategori")) ? params.get("kategori") : "all";
+let sortBy = "onerilen";
+
 const $ = (selector) => document.querySelector(selector);
-const money = (value) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(Number(value || 0));
-const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (match) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[match]));
+
+function countFor(id) {
+  return id === "all" ? products.length : products.filter((p) => UI.category(p).id === id).length;
+}
 
 function renderFilters() {
-  $("#categoryFilters").innerHTML = categories.map(([id, label]) =>
-    `<button class="catalog-filter ${id === selectedCategory ? "active" : ""}" data-category="${id}" type="button">${label}</button>`
-  ).join("");
-  document.querySelectorAll(".catalog-filter").forEach((button) => {
-    button.onclick = () => {
-      selectedCategory = button.dataset.category;
-      renderFilters();
-      renderProducts();
-    };
-  });
+  const options = [["all", "Tümü"], ...UI.CATEGORIES.filter((c) => !products.length || countFor(c.id)).map((c) => [c.id, c.title])];
+  $("#categoryFilters").innerHTML = options.map(([id, label]) => `
+    <button class="catalog-filter ${id === selectedCategory ? "active" : ""}" data-category="${id}" type="button" aria-pressed="${id === selectedCategory}">
+      ${label}${products.length ? `<span class="kb-filter-count">${countFor(id)}</span>` : ""}
+    </button>`).join("");
+}
+
+function sorted(list) {
+  const copy = [...list];
+  const name = (p) => UI.splitName(p.name).title;
+  if (sortBy === "fiyat-artan") return UI.sortForDisplay(copy.sort((a, b) => Number(a.price) - Number(b.price)));
+  if (sortBy === "fiyat-azalan") return UI.sortForDisplay(copy.sort((a, b) => Number(b.price) - Number(a.price)));
+  if (sortBy === "isim") return UI.sortForDisplay(copy.sort((a, b) => name(a).localeCompare(name(b), "tr-TR")));
+  return UI.sortForDisplay(copy);
 }
 
 function renderProducts() {
   const query = $("#productSearch").value.trim().toLocaleLowerCase("tr-TR");
-  const ids = selectedCategory === "all" ? null : categoryProducts[selectedCategory];
-  const visible = products.filter((product) => {
-    const matchesCategory = !ids || product.category === selectedCategory ||
-      (!product.category && (ids.includes(product.id) || ids.includes(product.slug)));
-    return matchesCategory && product.name.toLocaleLowerCase("tr-TR").includes(query);
+  const visible = products.filter((p) => {
+    const matchesCategory = selectedCategory === "all" || UI.category(p).id === selectedCategory;
+    const haystack = `${p.name} ${p.description || ""} ${UI.category(p).title}`.toLocaleLowerCase("tr-TR");
+    return matchesCategory && haystack.includes(query);
   });
-  $("#catalogGrid").innerHTML = visible.length ? visible.map(productCard).join("") : `<div class="catalog-empty">Aramanızla eşleşen ürün bulunamadı.</div>`;
-  document.querySelectorAll(".catalog-add").forEach((button) => {
-    button.onclick = () => addToCart(button.dataset.id);
-  });
+  $("#catalogGrid").innerHTML = visible.length
+    ? sorted(visible).map(UI.card).join("")
+    : `<div class="catalog-empty">Aramanızla eşleşen ürün bulunamadı.</div>`;
+  UI.scanImages($("#catalogGrid"));
+  $("#resultCount").textContent = `${visible.length} ürün`;
 }
 
-function productCard(product) {
-  const canBuy = Number(product.price) > 0 && Number(product.stock) > 0;
-  return `<article class="product-card">
-    <div class="product-img"><img src="${escapeHtml(product.image_url || "assets/logo.png")}" alt="${escapeHtml(product.name)}"></div>
-    <div class="product-info"><small>Karesi Beyi</small><h3>${escapeHtml(product.name)}</h3>
-    <p class="product-description">${escapeHtml(product.description || "Özenle seçilmiş Karesi Beyi ürünü.")}</p>
-    <div class="price">${Number(product.price) > 0 ? money(product.price) : "Fiyat yakında"}</div>
-    <button class="add catalog-add" data-id="${escapeHtml(product.id)}" ${canBuy ? "" : "disabled"}>${canBuy ? "Sepete Ekle" : (Number(product.stock) <= 0 ? "Stokta Yok" : "Fiyat Bekleniyor")}</button></div>
-  </article>`;
+function selectCategory(id) {
+  selectedCategory = id;
+  const url = new URL(location.href);
+  if (id === "all") url.searchParams.delete("kategori");
+  else url.searchParams.set("kategori", id);
+  history.replaceState(null, "", url);
+  renderFilters();
+  renderProducts();
 }
 
 function addToCart(id) {
   const product = products.find((item) => item.id === id);
-  if (!product || Number(product.price) <= 0) return;
+  if (!product || !UI.canBuy(product)) return;
   const row = cart.find((item) => item.id === id);
-  if (row) row.qty += 1;
+  if (row) row.qty = Math.min(row.qty + 1, Number(product.stock));
   else cart.push({ id, qty: 1 });
   localStorage.setItem("kb_cart", JSON.stringify(cart));
   updateCartCount();
+  UI.toast(`${product.name} sepete eklendi.`, { href: "/?sepet=1", label: "Sepete git" });
 }
 
 function updateCartCount() {
@@ -76,19 +70,28 @@ function updateCartCount() {
 }
 
 $("#productSearch").oninput = renderProducts;
+$("#sortSelect").onchange = (event) => { sortBy = event.target.value; renderProducts(); };
+$("#categoryFilters").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-category]");
+  if (button) selectCategory(button.dataset.category);
+});
+UI.bind($("#catalogGrid"), { getProduct: (id) => products.find((p) => p.id === id), onAdd: addToCart });
+
 $("#year").textContent = new Date().getFullYear();
 $("#menuToggle").onclick = () => {
   const nav = $("#siteNav");
   const isOpen = nav.classList.toggle("open");
   $("#menuToggle").setAttribute("aria-expanded", String(isOpen));
 };
+
 renderFilters();
 updateCartCount();
 fetch(`${API_BASE}/api/products`).then(async (response) => {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Ürünler yüklenemedi.");
   products = data.products || [];
+  renderFilters();
   renderProducts();
 }).catch((error) => {
-  $("#catalogGrid").innerHTML = `<div class="catalog-empty">${escapeHtml(error.message)}</div>`;
+  $("#catalogGrid").innerHTML = `<div class="catalog-empty">${UI.esc(error.message)}</div>`;
 });
