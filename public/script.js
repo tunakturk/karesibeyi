@@ -1,14 +1,7 @@
 const API_BASE = "";
 let products = [];
 let cart = JSON.parse(localStorage.getItem("kb_cart") || "[]");
-const productCategories = [
-  { id: "unlu-mamuller", title: "Unlu Mamüller", products: ["midye", "sebzeli-mini-midye-makarna", "eriste", "sebzeli-eriste"] },
-  { id: "kuruyemisler", title: "Kuruyemişler", products: ["karisik", "ozel-karisik", "ozel-karisik-kuruyemis"] },
-  { id: "kurabiyeler", title: "Kurabiyeler", products: ["beze", "sade-beze", "kurabiye", "tatli-kurabiye"] },
-  { id: "helvalar", title: "Helvalar", products: ["tahin", "tahin-uzum-pekmezi"] },
-  { id: "drajeler", title: "Drajeler", products: ["draje", "draje-cesitleri"] },
-  { id: "kolonyalar", title: "Kolonyalar", products: ["kolonya", "zeytin-cicegi-kolonyasi"] }
-];
+const UI = window.ShopUI;
 
 const $ = (s) => document.querySelector(s);
 const money = (n) => new Intl.NumberFormat("tr-TR", {
@@ -46,136 +39,52 @@ function renderProducts() {
     return;
   }
 
-  el.innerHTML = productCategories.map((category) => {
-    const categoryProducts = shuffle(getCategoryProducts(category));
-    const cards = categoryProducts.map(productCard).join("");
-    const hasPagination = categoryProducts.length > 0;
-    const isScrollable = categoryProducts.length > 1;
-    return `
-      <section class="product-rail" aria-labelledby="category-${category.id}">
-        <div class="rail-heading">
-          <h3 id="category-${category.id}">${category.title}</h3>
-          <div class="rail-controls">
-            <button type="button" data-rail-direction="-1" aria-label="Önceki ${category.title} ürünü" ${isScrollable ? "" : "disabled"}>‹</button>
-            <button type="button" data-rail-direction="1" aria-label="Sonraki ${category.title} ürünü" ${isScrollable ? "" : "disabled"}>›</button>
-          </div>
-        </div>
-        <div class="rail-window ${isScrollable ? "" : "single-product"} ${hasPagination ? "has-pagination" : ""}" role="region" aria-label="${category.title} ürünleri" tabindex="0">
-          ${cards
-            ? `<div class="rail-track">${cards}</div>`
-            : `<div class="category-empty">Bu kategoride henüz ürün bulunmuyor.</div>`}
-        </div>
-        ${hasPagination ? `
-          <div class="rail-pagination" role="group" aria-label="Ürün 1 / ${categoryProducts.length}">
-            ${categoryProducts.map((_, index) => `<span class="rail-page-dot${index === 0 ? " active" : ""}" aria-hidden="true"></span>`).join("")}
-          </div>
-        ` : ""}
-      </section>
-    `;
-  }).join("");
-  updateRailPagination();
-}
+  const groups = UI.CATEGORIES
+    .map((category) => ({ category, items: UI.sortForDisplay(products.filter((p) => UI.category(p).id === category.id)) }))
+    .filter((group) => group.items.length);
 
-function getCategoryProducts(category) {
-  return products.filter((product) =>
-    product.category === category.id ||
-    (!product.category && (category.products.includes(product.id) || category.products.includes(product.slug)))
-  );
+  const tiles = groups.map(({ category, items }) => {
+    const cover = items.find(UI.canBuy) || items[0];
+    return `
+      <a class="kb-cat" href="/products.html?kategori=${category.id}" style="--cat:${category.color};--tint:${category.tint}">
+        <img loading="lazy" src="${UI.esc(cover.image_url || "assets/logo.png")}" alt="">
+        <strong>${category.title}</strong>
+        <span>${items.length} ürün →</span>
+      </a>`;
+  }).join("");
+
+  const rows = groups.map(({ category, items }) => `
+    <section class="kb-row" aria-labelledby="row-${category.id}">
+      <div class="kb-row-head">
+        <div>
+          <h3 id="row-${category.id}">${category.title}</h3>
+          <p>${category.tagline}</p>
+        </div>
+        <div class="kb-row-tools">
+          <a href="/products.html?kategori=${category.id}">Tümünü gör →</a>
+          ${items.length > 1 ? `
+            <button type="button" class="kb-arrow" data-scroll="-1" aria-label="Önceki ${category.title} ürünleri">‹</button>
+            <button type="button" class="kb-arrow" data-scroll="1" aria-label="Sonraki ${category.title} ürünleri">›</button>` : ""}
+        </div>
+      </div>
+      <div class="kb-scroller" tabindex="0" aria-label="${category.title} ürünleri">
+        ${items.map(UI.card).join("")}
+      </div>
+    </section>`).join("");
+
+  el.innerHTML = `<nav class="kb-cats" aria-label="Ürün kategorileri">${tiles}</nav><div class="kb-rows">${rows}</div>`;
+  UI.scanImages(el);
 }
 
 function renderCategoryMarquee() {
-  const categories = productCategories.filter(category => getCategoryProducts(category).length > 0);
+  const titles = UI.CATEGORIES.filter((c) => products.some((p) => UI.category(p).id === c.id)).map((c) => c.title);
   const marquee = $("#categoryMarquee");
-  if (!categories.length || !marquee) return;
-
-  const marqueeItems = categories.concat(categories).map(category => {
+  if (!titles.length || !marquee) return;
+  marquee.replaceChildren(...titles.concat(titles).map((title) => {
     const item = document.createElement("span");
-    item.textContent = category.title;
+    item.textContent = title;
     return item;
-  });
-  marquee.replaceChildren(...marqueeItems);
-}
-
-function updateRailPagination() {
-  document.querySelectorAll(".rail-window.has-pagination").forEach(rail => {
-    const originalCards = [...rail.querySelectorAll(".rail-track > .product-card")];
-    const dots = [...rail.parentElement.querySelectorAll(".rail-page-dot")];
-    if (!originalCards.length || !dots.length) return;
-
-    const railBounds = rail.getBoundingClientRect();
-    const activeIndex = getVisibleCardIndex(rail, originalCards, railBounds);
-
-    dots.forEach((dot, index) => dot.classList.toggle("active", index === activeIndex));
-    rail.parentElement.querySelector(".rail-pagination").setAttribute(
-      "aria-label",
-      `Ürün ${activeIndex + 1} / ${originalCards.length}`
-    );
-  });
-}
-
-function getVisibleCardIndex(rail, cards, railBounds = rail.getBoundingClientRect()) {
-  let activeIndex = 0;
-  let largestVisibleArea = 0;
-  cards.forEach((card, index) => {
-    const bounds = card.getBoundingClientRect();
-    const visibleWidth = Math.max(0, Math.min(bounds.right, railBounds.right) - Math.max(bounds.left, railBounds.left));
-    if (visibleWidth > largestVisibleArea) {
-      largestVisibleArea = visibleWidth;
-      activeIndex = index;
-    }
-  });
-  return activeIndex;
-}
-
-function scrollProductRail(rail, direction) {
-  const cards = [...rail.querySelectorAll(".rail-track > .product-card")];
-  if (cards.length < 2) return;
-
-  const activeIndex = getVisibleCardIndex(rail, cards);
-  const targetIndex = (activeIndex + direction + cards.length) % cards.length;
-  const railBounds = rail.getBoundingClientRect();
-  const targetLeft = rail.scrollLeft + cards[targetIndex].getBoundingClientRect().left - railBounds.left;
-  rail.scrollTo({ left: targetLeft, behavior: "smooth" });
-}
-
-function advanceMobileProductRails() {
-  if (!window.matchMedia("(max-width: 550px)").matches) return;
-
-  document.querySelectorAll(".rail-window:not(.single-product)").forEach(rail => {
-    if (rail.classList.contains("user-interacting")) return;
-
-    scrollProductRail(rail, 1);
-  });
-}
-
-function productCard(p) {
-    const canBuy = Number(p.price) > 0 && Number(p.stock) > 0;
-
-    return `
-      <article class="product-card">
-        <div class="product-img">
-          <img src="${escapeHtml(p.image_url || "assets/logo.png")}" alt="${escapeHtml(p.name)}">
-        </div>
-        <div class="product-info">
-          <small>Karesi Beyi</small>
-          <h3>${escapeHtml(p.name)}</h3>
-          ${p.description ? `<p class="product-description">${escapeHtml(p.description)}</p>` : ""}
-          <div class="price">${Number(p.price) > 0 ? money(p.price) : "Fiyat yakında"}</div>
-          <button class="add" ${canBuy ? "" : "disabled"} onclick="addToCart('${escapeHtml(p.id)}')">
-            ${canBuy ? "Sepete Ekle" : (Number(p.stock) <= 0 ? "Stokta Yok" : "Fiyat Bekleniyor")}
-          </button>
-        </div>
-      </article>
-    `;
-}
-
-function shuffle(items) {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
+  }));
 }
 
 function addToCart(id) {
@@ -188,7 +97,7 @@ function addToCart(id) {
 
   saveCart();
   renderCart();
-  openCart();
+  UI.toast(`${p.name} sepete eklendi.`, { href: "#", label: "Sepeti gör", onClick: openCart });
 }
 
 function changeQty(id, delta) {
@@ -272,34 +181,16 @@ $("#menuToggle").onclick = () => {
   $("#menuToggle").setAttribute("aria-label", isOpen ? "Menüyü kapat" : "Menüyü aç");
 };
 
-let railResumeTimer;
-$("#productGrid").addEventListener("touchstart", event => {
-  const rail = event.target.closest(".rail-window");
-  if (!rail) return;
-  clearTimeout(railResumeTimer);
-  rail.classList.add("user-interacting");
-}, { passive: true });
-$("#productGrid").addEventListener("touchend", resumeRailAutoplay, { passive: true });
-$("#productGrid").addEventListener("touchcancel", resumeRailAutoplay, { passive: true });
-$("#productGrid").addEventListener("scroll", updateRailPagination, { passive: true, capture: true });
-$("#productGrid").addEventListener("click", event => {
-  const button = event.target.closest("[data-rail-direction]");
-  if (!button) return;
-  const rail = button.closest(".product-rail")?.querySelector(".rail-window");
-  if (rail) scrollProductRail(rail, Number(button.dataset.railDirection));
+UI.bind($("#productGrid"), {
+  getProduct: (id) => products.find((p) => p.id === id),
+  onAdd: addToCart
 });
-
-function resumeRailAutoplay() {
-  clearTimeout(railResumeTimer);
-  railResumeTimer = setTimeout(() => {
-    document.querySelectorAll(".rail-window.user-interacting").forEach(rail => {
-      rail.classList.remove("user-interacting");
-    });
-  }, 2500);
-}
-
-window.setInterval(advanceMobileProductRails, 4200);
-window.setInterval(updateRailPagination, 150);
+$("#productGrid").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-scroll]");
+  if (!button) return;
+  const scroller = button.closest(".kb-row").querySelector(".kb-scroller");
+  scroller.scrollBy({ left: Number(button.dataset.scroll) * scroller.clientWidth * 0.9, behavior: "smooth" });
+});
 
 document.querySelectorAll("#siteNav a").forEach((link) => {
   link.onclick = () => {
@@ -361,6 +252,8 @@ $("#checkoutForm").onsubmit = async (event) => {
 };
 
 $("#year").textContent = new Date().getFullYear();
+
+if (new URLSearchParams(location.search).has("sepet")) openCart();
 
 loadProducts().catch((error) => {
   $("#productGrid").innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
