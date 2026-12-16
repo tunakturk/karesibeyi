@@ -34,7 +34,7 @@ function renderProducts() {
   const query = $("#productSearch").value.trim().toLocaleLowerCase("tr-TR");
   const visible = products.filter((p) => {
     const matchesCategory = selectedCategory === "all" || UI.category(p).id === selectedCategory;
-    const haystack = `${p.name} ${p.description || ""} ${UI.category(p).title}`.toLocaleLowerCase("tr-TR");
+    const haystack = `${p.name} ${UI.category(p).title}`.toLocaleLowerCase("tr-TR");
     return matchesCategory && haystack.includes(query);
   });
   $("#catalogGrid").innerHTML = visible.length

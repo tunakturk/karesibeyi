@@ -34,13 +34,6 @@
   }
   const canBuy = (p) => state(p) === "ok" || state(p) === "low";
 
-  // Kısa açıklama: ilk paragraf, "Gramaj:/Ürün:" gibi bilgi satırları hariç.
-  function shortText(p) {
-    const lines = String(p.description || "").split(/\n+/).map((l) => l.trim())
-      .filter((l) => l && !/^(gramaj|ürün|içindekiler)\s*:/i.test(l));
-    return lines[0] || category(p).tagline;
-  }
-
   // Stokta olanlar önce, tükenenler sona; kendi içinde admin sırası korunur.
   function sortForDisplay(list) {
     const rank = { ok: 0, low: 0, noprice: 1, out: 2 };
@@ -71,7 +64,6 @@
         </button>
         <div class="kb-body">
           <h3 class="kb-title"><button type="button" data-quick="${esc(p.id)}">${esc(title)}</button></h3>
-          <p class="kb-desc">${esc(shortText(p))}</p>
           <div class="kb-buy">
             <span class="kb-price">${Number(p.price) > 0 ? money(p.price) : ""}</span>
             <button type="button" class="kb-add" data-add="${esc(p.id)}" ${canBuy(p) ? "" : "disabled"}>
@@ -122,7 +114,6 @@
           <span class="kb-qv-cat"></span>
           <h2 id="kbQvTitle"></h2>
           <div class="kb-qv-meta"></div>
-          <p class="kb-qv-desc"></p>
           <div class="kb-qv-buy">
             <span class="kb-qv-price"></span>
             <button type="button" class="kb-add kb-qv-add"></button>
@@ -160,7 +151,6 @@
       size ? `<span>${esc(size)}</span>` : "",
       `<span>Karesi Beyi</span>`
     ].join("");
-    box.querySelector(".kb-qv-desc").textContent = String(p.description || "").trim() || c.tagline;
     box.querySelector(".kb-qv-price").textContent = Number(p.price) > 0 ? money(p.price) : "";
     const add = box.querySelector(".kb-qv-add");
     add.dataset.add = p.id;
