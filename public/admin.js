@@ -292,6 +292,8 @@ function openProduct(product = {}) {
   form.price.value = product.price ?? "";
   form.stock.value = product.stock ?? 0;
   form.image_url.value = product.image_url || "";
+  setImageStatus("Fotoğrafı seçin ya da buraya sürükleyin. Otomatik küçültülür.");
+  renderImagePreview();
   form.details.value = product.description || "";
   form.active.checked = Number(product.active) !== 0;
   $("#productDialogTitle").textContent = product.id ? "Ürünü düzenle" : "Yeni ürün";
@@ -396,6 +398,7 @@ $("#productForm").addEventListener("submit", async e => {
 
   const form = e.currentTarget;
   const id = form.id.value;
+  if (imageUploading) return;
 
   const body = {
     name: form.name.value.trim(),
@@ -422,5 +425,126 @@ $("#settingsForm").addEventListener("submit", async e => {
   await api("/settings", { method: "PUT", body: JSON.stringify(body) });
   alert("Ayarlar kaydedildi.");
 });
+
+// ---------- Ürün görseli yükleme ----------
+const IMAGE_MAX_SIDE = 1200;
+const IMAGE_MAX_BYTES = 1_400_000;
+let imageUploading = false;
+
+function setImageStatus(text, kind = "") {
+  const el = $("#imageStatus");
+  if (!el) return;
+  el.textContent = text;
+  el.className = `image-status ${kind}`.trim();
+}
+
+function renderImagePreview() {
+  const form = $("#productForm");
+  const box = $("#imagePreview");
+  const url = form.image_url.value.trim();
+  box.innerHTML = "";
+  if (!url) {
+    box.innerHTML = "<span>Görsel yok</span>";
+  } else {
+    const img = document.createElement("img");
+    img.alt = "Ürün görseli";
+    img.src = /^(https?:)?\/\//.test(url) || url.startsWith("/") ? url : `/${url}`;
+    img.onerror = () => { box.innerHTML = "<span>Görsel açılamadı</span>"; };
+    box.append(img);
+  }
+  $("#imageRemove").hidden = !url;
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise(resolve => canvas.toBlob(resolve, type, quality));
+}
+
+async function shrinkImage(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    bitmap = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("decode"));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  const w0 = bitmap.width, h0 = bitmap.height;
+  let scale = Math.min(1, IMAGE_MAX_SIDE / Math.max(w0, h0));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w0 * scale));
+    canvas.height = Math.max(1, Math.round(h0 * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const quality = 0.86 - attempt * 0.08;
+    let blob = await canvasToBlob(canvas, "image/webp", quality);
+    if (!blob || blob.type !== "image/webp") blob = await canvasToBlob(canvas, "image/jpeg", quality);
+    if (blob && blob.size <= IMAGE_MAX_BYTES) return blob;
+    scale *= 0.8;
+  }
+  throw new Error("too-big");
+}
+
+async function uploadProductImage(file) {
+  if (!file || imageUploading) return;
+  if (file.type && !file.type.startsWith("image/")) {
+    setImageStatus("Bu bir görsel dosyası değil. JPG, PNG veya WebP seçin.", "error");
+    return;
+  }
+  const form = $("#productForm");
+  const submit = form.querySelector('button[type="submit"]');
+  imageUploading = true;
+  submit.disabled = true;
+  $("#imagePreview").classList.add("loading");
+  setImageStatus("Görsel hazırlanıyor…");
+  try {
+    let blob;
+    try {
+      blob = await shrinkImage(file);
+    } catch (err) {
+      throw new Error(err.message === "too-big"
+        ? "Görsel küçültülemedi, daha küçük bir fotoğraf deneyin."
+        : "Bu fotoğraf açılamadı. iPhone'dan HEIC ise JPG olarak kaydedip tekrar deneyin.");
+    }
+    setImageStatus("Yükleniyor…");
+    const response = await fetch("/api/admin/images", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": blob.type },
+      body: blob
+    });
+    if (response.status === 401) { showLogin(); throw new Error("Oturum süresi doldu, tekrar giriş yapın."); }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Yükleme başarısız.");
+    form.image_url.value = data.url;
+    renderImagePreview();
+    setImageStatus(`Görsel yüklendi (${Math.round(data.size / 1024)} KB). Kaydetmeyi unutmayın.`, "ok");
+  } catch (err) {
+    setImageStatus(err.message || "Yükleme başarısız.", "error");
+  } finally {
+    imageUploading = false;
+    submit.disabled = false;
+    $("#imagePreview").classList.remove("loading");
+    $("#imageFile").value = "";
+  }
+}
+
+$("#imageFile").addEventListener("change", e => uploadProductImage(e.target.files[0]));
+$("#imageRemove").addEventListener("click", () => {
+  $("#productForm").image_url.value = "";
+  renderImagePreview();
+  setImageStatus("Görsel kaldırıldı. Kaydedince üründe görsel olmayacak.");
+});
+$("#productForm").image_url.addEventListener("change", renderImagePreview);
+(() => {
+  const drop = $("#imageDrop");
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("dragging"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("dragging"); }));
+  drop.addEventListener("drop", e => uploadProductImage(e.dataTransfer.files[0]));
+})();
 
 boot();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Karesi Beyi — Yönetim Paneli</title>
-<link rel="stylesheet" href="/admin.css">
+<link rel="stylesheet" href="/admin.css?v=gorsel-1">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -136,13 +136,27 @@
       <label>Fiyat (TL)<input name="price" type="number" step="0.01" min="0" required></label>
       <label>Stok<input name="stock" type="number" step="1" min="0" value="0" required></label>
     </div>
-    <label>Görsel yolu/URL<input name="image_url" placeholder="assets/unlu-mamuller/urun.jpg"></label>
+    <div class="image-field">
+      <span class="image-field-title">Ürün görseli</span>
+      <div class="image-drop" id="imageDrop">
+        <div class="image-preview" id="imagePreview"><span>Görsel yok</span></div>
+        <div class="image-actions">
+          <label class="image-upload-btn">Görsel Yükle<input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*" hidden></label>
+          <button type="button" class="ghost image-remove" id="imageRemove" hidden>Görseli kaldır</button>
+          <p class="image-status" id="imageStatus" aria-live="polite">Fotoğrafı seçin ya da buraya sürükleyin. Otomatik küçültülür.</p>
+        </div>
+      </div>
+      <details class="image-advanced">
+        <summary>Görsel yolunu elle gir</summary>
+        <input name="image_url" placeholder="assets/unlu-mamuller/urun.jpg">
+      </details>
+    </div>
     <label>Ürün açıklaması<textarea name="details" rows="4"></textarea></label>
     <label class="check"><input name="active" type="checkbox" checked> Satışta</label>
     <div class="modal-actions"><button type="button" class="ghost" id="cancelProduct">Vazgeç</button><button type="submit">Kaydet</button></div>
   </form>
 </dialog>
 
-<script src="/admin.js"></script>
+<script src="/admin.js?v=gorsel-1"></script>
 </body>
 </html>

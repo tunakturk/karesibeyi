@@ -35,6 +35,12 @@ export default {
         if (request.method === "DELETE") return deleteProduct(request, env, id);
       }
 
+      if (url.pathname === "/api/admin/images" && request.method === "POST")
+        return uploadImage(request, env);
+
+      if (url.pathname.startsWith("/img/") && (request.method === "GET" || request.method === "HEAD"))
+        return serveImage(request, env, url);
+
       if (url.pathname === "/api/admin/orders" && request.method === "GET")
         return adminOrders(request, env);
 
@@ -418,6 +424,70 @@ async function updateSettings(request, env) {
   }
 
   return json({ ok: true });
+}
+
+// ---------- Ürün görselleri (admin panelinden yükleme) ----------
+// Görseller D1'de saklanır; ayrı bir depolama hizmeti gerekmez. Tarayıcı görseli
+// yüklemeden önce küçültüp WebP/JPEG'e çevirir, bu yüzden boyutlar küçük kalır.
+const IMAGE_TYPES = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
+const MAX_IMAGE_BYTES = 1_500_000; // D1 satır sınırının (2 MB) altında
+let imagesTableReady = false;
+
+async function ensureImagesTable(env) {
+  if (imagesTableReady) return;
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS product_images (
+      id TEXT PRIMARY KEY,
+      mime TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      data BLOB NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `).run();
+  imagesTableReady = true;
+}
+
+async function uploadImage(request, env) {
+  if (!await authenticated(request, env)) return json({ error: "Yetkisiz." }, 401);
+
+  const mime = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const ext = IMAGE_TYPES[mime];
+  if (!ext) return json({ error: "Desteklenmeyen dosya türü. JPG, PNG veya WebP yükleyin." }, 415);
+
+  const data = await request.arrayBuffer();
+  if (!data.byteLength) return json({ error: "Dosya boş." }, 400);
+  if (data.byteLength > MAX_IMAGE_BYTES)
+    return json({ error: "Görsel çok büyük (en fazla 1,5 MB)." }, 413);
+
+  await ensureImagesTable(env);
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  await env.DB.prepare(`
+    INSERT INTO product_images (id, mime, size, data, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).bind(id, mime, data.byteLength, data, new Date().toISOString()).run();
+
+  return json({ url: `/img/${id}.${ext}`, size: data.byteLength }, 201);
+}
+
+async function serveImage(request, env, url) {
+  const match = url.pathname.match(/^\/img\/([a-f0-9]{8,40})(?:\.[a-z]+)?$/);
+  if (!match) return new Response("Bulunamadı", { status: 404 });
+
+  await ensureImagesTable(env);
+  const row = await env.DB.prepare(
+    "SELECT mime, data FROM product_images WHERE id = ?"
+  ).bind(match[1]).first();
+  if (!row) return new Response("Bulunamadı", { status: 404 });
+
+  const body = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data);
+  return new Response(request.method === "HEAD" ? null : body, {
+    headers: {
+      "content-type": row.mime,
+      // Her yüklemede yeni adres üretildiği için içerik hiç değişmez.
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff"
+    }
+  });
 }
 
 async function authenticated(request, env) {
