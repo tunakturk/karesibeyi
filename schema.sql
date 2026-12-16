@@ -128,3 +128,11 @@ VALUES
 ('beze','Sade Beze','sade-beze','',0,0,'assets/kurabiyeler/sade-beze.jpeg','kurabiyeler',1,datetime('now'),datetime('now')),
 ('kurabiye','Tatlı Kurabiye','tatli-kurabiye','',0,0,'assets/kurabiyeler/tatli-kurabiye.jpeg','kurabiyeler',1,datetime('now'),datetime('now')),
 ('karisik','Özel Karışık','ozel-karisik','',0,0,'assets/kuruyemisler/ozel-karisik.jpeg','kuruyemisler',1,datetime('now'),datetime('now'));
+
+CREATE TABLE IF NOT EXISTS product_images (
+  id TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  created_at TEXT NOT NULL
+);
