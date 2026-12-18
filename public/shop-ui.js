@@ -5,6 +5,7 @@
   const CATEGORIES = [
     { id: "unlu-mamuller", title: "Unlu Mamüller", tagline: "Ev usulü lezzetler, sıcacık sofralar.", color: "#b5651d", tint: "#f8ecdc" },
     { id: "kuruyemisler", title: "Kuruyemişler", tagline: "Çıtır çıtır, avuç avuç keyif.", color: "#8a5a2b", tint: "#f4e8da" },
+    { id: "cekirdekler", title: "Çekirdekler", tagline: "Sohbetin, maçın, yolun vazgeçilmezi.", color: "#5f7a2e", tint: "#eef2df" },
     { id: "kurabiyeler", title: "Kurabiyeler", tagline: "Çayın en tatlı eşlikçisi.", color: "#b04c71", tint: "#f9e8ee" },
     { id: "helvalar", title: "Helvalar", tagline: "Geleneksel tadıyla gönül tatlısı.", color: "#946516", tint: "#f7eed9" },
     { id: "drajeler", title: "Drajeler", tagline: "Renkli, çıtır, paylaşmalık.", color: "#66529a", tint: "#eeeaf7" },

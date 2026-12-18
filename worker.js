@@ -79,6 +79,7 @@ export default {
 };
 
 async function publicProducts(env) {
+  await ensureCategoryMigrations(env);
   const rows = await env.DB.prepare(`
     SELECT id, name, slug, description, price, stock, image_url, category, active
     FROM products
@@ -232,6 +233,7 @@ async function adminLogout(request, env) {
 
 async function adminProducts(request, env) {
   if (!await authenticated(request, env)) return json({ error: "Yetkisiz." }, 401);
+  await ensureCategoryMigrations(env);
 
   const rows = await env.DB.prepare(`
     SELECT id, name, slug, description, price, stock, image_url, category, active,
@@ -338,6 +340,7 @@ async function adminOrders(request, env) {
 
 async function adminInventory(request, env) {
   if (!await authenticated(request, env)) return json({ error: "Yetkisiz." }, 401);
+  await ensureCategoryMigrations(env);
 
   const rows = await env.DB.prepare(`
     SELECT p.id, p.name, p.category, p.stock,
@@ -546,9 +549,38 @@ function safeInt(value) {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+// ---------- Tek seferlik kategori taşımaları ----------
+// Çekirdekler, Kuruyemişler'den ayrı bir kategori oldu. Mevcut çekirdek ürünleri
+// (adında/slug'ında "çekirdek" geçen kuruyemişler) bir kez "cekirdekler"e taşınır.
+// Yapıldığı settings tablosuna kaydedilir; sonradan admin panelinden yapılan
+// kategori değişikliklerine dokunulmaz. Ayrıca wrangler komutu çalıştırmak gerekmez.
+const CATEGORY_MIGRATION_KEY = "migration_006_cekirdekler";
+let categoryMigrationsDone = false;
+
+async function ensureCategoryMigrations(env) {
+  if (categoryMigrationsDone) return;
+  const done = await env.DB.prepare("SELECT value FROM settings WHERE key = ?")
+    .bind(CATEGORY_MIGRATION_KEY).first();
+  if (!done) {
+    await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE products
+        SET category = 'cekirdekler', updated_at = ?
+        WHERE category = 'kuruyemisler'
+          AND (slug LIKE '%cekirdek%' OR name LIKE '%ekirde%')
+      `).bind(new Date().toISOString()),
+      env.DB.prepare(`
+        INSERT INTO settings (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO NOTHING
+      `).bind(CATEGORY_MIGRATION_KEY, new Date().toISOString())
+    ]);
+  }
+  categoryMigrationsDone = true;
+}
+
 function validCategory(value) {
   const category = String(value || "unlu-mamuller");
-  return ["unlu-mamuller", "kuruyemisler", "kurabiyeler", "helvalar", "drajeler", "kolonyalar"].includes(category)
+  return ["unlu-mamuller", "kuruyemisler", "cekirdekler", "kurabiyeler", "helvalar", "drajeler", "kolonyalar"].includes(category)
     ? category
     : "unlu-mamuller";
 }
