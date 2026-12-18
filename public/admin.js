@@ -11,6 +11,7 @@ let selectedStockAlert = "";
 const productCategories = [
   ["unlu-mamuller", "Unlu Mamüller"],
   ["kuruyemisler", "Kuruyemişler"],
+  ["cekirdekler", "Çekirdekler"],
   ["kurabiyeler", "Kurabiyeler"],
   ["helvalar", "Helvalar"],
   ["drajeler", "Drajeler"],
@@ -265,6 +266,7 @@ function categoryLabel(value) {
   return ({
     "unlu-mamuller": "Unlu Mamüller",
     kuruyemisler: "Kuruyemişler",
+    cekirdekler: "Çekirdekler",
     kurabiyeler: "Kurabiyeler",
     helvalar: "Helvalar",
     drajeler: "Drajeler",
