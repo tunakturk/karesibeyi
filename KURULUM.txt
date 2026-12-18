@@ -48,3 +48,8 @@ Tablo ilk yüklemede otomatik oluşturulur; migrations/005_product_images.sql ya
 Çekirdekler artık Kuruyemişler'den ayrı bir kategoridir (kod: cekirdekler). Site ve admin paneli bu kategoriyi ayrı gösterir.
 Mevcut çekirdek ürünleri Worker yayına girdikten sonraki ilk istekte bir kez otomatik taşınır; ek komut gerekmez.
 Sonradan eklenen çekirdekler için admin panelinde ürün formundan "Çekirdekler" kategorisini seçmek yeterlidir.
+
+ÜRÜN SIRASI VE AKTİF/PASİF:
+Admin panelinde Ürünler listesinde her ürünün solundaki ⠿ tutamağından basılı tutup sürükleyerek sıra değiştirilir; bu sıra ana sayfada ve ürünler sayfasında kullanılır.
+Durum sütunundaki düğme ürünü satışa açar/kapatır. Pasif bir ürün aktif yapılınca listenin en üstüne çıkar. Yeni eklenen ürün de en üste eklenir.
+Sıra bilgisi products tablosundaki sort_order sütununda tutulur; sütun yoksa Worker ilk istekte kendisi ekler, ek komut gerekmez.

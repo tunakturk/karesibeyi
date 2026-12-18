@@ -196,17 +196,24 @@ function renderProducts() {
     };
   });
 
-  $("#productsTable").innerHTML = `
-    <table class="table">
-      <thead><tr><th>Ürün</th><th>Kategori</th><th>Fiyat</th><th>Stok</th><th>Durum</th><th></th></tr></thead>
-      <tbody>
+  $("#productsTable").innerHTML = visibleProducts.length ? `
+    <p class="order-hint">Sırayı değiştirmek için ürünü soldaki <b>⠿</b> tutamağından basılı tutup sürükleyin. Buradaki sıra ana sayfada ve ürünler sayfasında da kullanılır.</p>
+    <table class="table products-table">
+      <thead><tr><th aria-label="Sıra"></th><th>Ürün</th><th>Fiyat</th><th>Stok</th><th>Durum</th><th></th></tr></thead>
+      <tbody id="productRows">
         ${visibleProducts.map(p => `
-          <tr>
-            <td>${esc(p.name)}</td>
-            <td>${categoryLabel(p.category)}</td>
+          <tr data-id="${esc(p.id)}" class="${Number(p.active) ? "" : "is-passive"}">
+            <td><button type="button" class="drag-handle" aria-label="${esc(p.name)} sırasını değiştir" title="Basılı tutup sürükleyin">⠿</button></td>
+            <td title="${esc(p.name)}">${esc(p.name)}</td>
             <td>${money(p.price)}</td>
             <td>${p.stock}</td>
-            <td><span class="pill">${Number(p.active) ? "Aktif" : "Pasif"}</span></td>
+            <td>
+              <label class="switch" title="${Number(p.active) ? "Satışta (pasif yapmak için tıklayın)" : "Pasif (satışa açmak için tıklayın)"}">
+                <input type="checkbox" ${Number(p.active) ? "checked" : ""} onchange="toggleProductActive('${esc(p.id)}', this.checked, this)">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span class="switch-text">${Number(p.active) ? "Aktif" : "Pasif"}</span>
+              </label>
+            </td>
             <td>
               <div class="actions">
                 <button class="mini" onclick="editProduct('${esc(p.id)}')">Düzenle</button>
@@ -214,10 +221,89 @@ function renderProducts() {
               </div>
             </td>
           </tr>
-        `).join("") || `<tr><td colspan="6">Bu kategoride henüz ürün yok.</td></tr>`}
+        `).join("")}
       </tbody>
-    </table>`;
+    </table>` : `<div class="inventory-empty">Bu kategoride henüz ürün yok.</div>`;
+  enableRowDragging();
 }
+
+// Satırları tutamaktan basılı tutup sürükleyerek sıralama (fare ve dokunmatik).
+function enableRowDragging() {
+  const tbody = $("#productRows");
+  if (!tbody) return;
+
+  tbody.querySelectorAll(".drag-handle").forEach(handle => {
+    handle.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const dragRow = handle.closest("tr");
+      const startOrder = rowIds(tbody).join(",");
+      dragRow.classList.add("dragging");
+      document.body.classList.add("is-sorting");
+
+      // Satır DOM içinde taşındıkça olaylar kaybolmasın diye belgeye bağlanır.
+      const move = ev => {
+        const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("#productRows tr");
+        if (!target || target === dragRow) return;
+        const rect = target.getBoundingClientRect();
+        const after = ev.clientY > rect.top + rect.height / 2;
+        tbody.insertBefore(dragRow, after ? target.nextSibling : target);
+      };
+      const finish = async () => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", finish);
+        document.removeEventListener("pointercancel", finish);
+        dragRow.classList.remove("dragging");
+        document.body.classList.remove("is-sorting");
+        const ids = rowIds(tbody);
+        if (ids.join(",") !== startOrder) await saveProductOrder(ids);
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", finish);
+      document.addEventListener("pointercancel", finish);
+    });
+
+    // Klavye ile: tutamak seçiliyken yukarı/aşağı ok tuşları
+    handle.addEventListener("keydown", async e => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const row = handle.closest("tr");
+      const sibling = e.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
+      if (!sibling) return;
+      tbody.insertBefore(row, e.key === "ArrowUp" ? sibling : sibling.nextSibling);
+      await saveProductOrder(rowIds(tbody));
+      document.querySelector(`#productRows tr[data-id="${CSS.escape(row.dataset.id)}"] .drag-handle`)?.focus();
+    });
+  });
+}
+
+function rowIds(tbody) {
+  return [...tbody.querySelectorAll("tr[data-id]")].map(tr => tr.dataset.id);
+}
+
+async function saveProductOrder(ids) {
+  $("#status").textContent = "Sıra kaydediliyor…";
+  try {
+    await api("/products/order", { method: "PUT", body: JSON.stringify({ ids }) });
+    $("#status").textContent = "Sıra kaydedildi";
+  } catch (error) {
+    alert(error.message);
+  }
+  await loadAll();
+}
+
+window.toggleProductActive = async (id, active, input) => {
+  input.disabled = true;
+  try {
+    await api(`/products/${encodeURIComponent(id)}/active`, {
+      method: "PATCH",
+      body: JSON.stringify({ active })
+    });
+  } catch (error) {
+    alert(error.message);
+  }
+  await loadAll();
+};
 
 function renderOrders() {
   $("#ordersTable").innerHTML = `
