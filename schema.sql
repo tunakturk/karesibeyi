@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS products (
   image_url TEXT DEFAULT '',
   category TEXT NOT NULL DEFAULT 'unlu-mamuller',
   active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
