@@ -98,7 +98,8 @@
       const alphaAt = (x, y) => d[(y * 24 + x) * 4 + 3];
       const opaque = [[0, 0], [23, 0], [0, 23], [23, 23], [12, 0], [0, 12]].every(([x, y]) => alphaAt(x, y) > 250);
       img.classList.toggle("kb-photo", opaque);
-      if (opaque && img.closest(".kb-media")) framePhoto(img);
+      if (opaque && img.closest(".kb-media")) framePhoto(img, CARD_FRAME);
+      else if (opaque && img.closest(".kb-cat")) framePhoto(img, TILE_FRAME);
     } catch (e) { /* farklı kaynaktan gelen görselde okunamaz; varsayılan görünüm kalır */ }
   }
 
@@ -108,9 +109,10 @@
   // yakın çekilmişse uzaklaştırır, uzaktan çekilmişse yaklaştırır; açılan
   // kenarları fotoğrafın kendi zemin renkleriyle doldurur. Orijinal dosyaya
   // dokunulmaz, işlem yalnızca tarayıcıda yapılır.
-  const FRAME_W = 800, FRAME_H = 840;      // .kb-media oranı (4 / 4.2)
-  const FIT_W = 0.74, FIT_H = 0.70;        // ürünün kaplayabileceği en fazla alan
-  const FIT_AREA = 0.55;                   // kare ürünler için görsel büyüklük dengesi
+  // W/H: alanın oranı; cy: ürün merkezinin dikey konumu; fitW/fitH: ürünün
+  // kaplayabileceği en fazla alan; area: kare ürünler için görsel büyüklük dengesi.
+  const CARD_FRAME = { W: 800, H: 840, cy: 0.5, fitW: 0.74, fitH: 0.70, area: 0.55 };  // ürün kartı (4 / 4.2)
+  const TILE_FRAME = { W: 720, H: 880, cy: 0.37, fitW: 0.72, fitH: 0.50, area: 0.47 }; // ana sayfa kategori kutusu (alt kısımda yazı var)
 
   function sampleImage(img, w) {
     const h = Math.max(2, Math.round(w * img.naturalHeight / img.naturalWidth));
@@ -165,13 +167,13 @@
     return { x: x0 * sx, y: y0 * sy, w: (x1 - x0 + 1) * sx, h: (y1 - y0 + 1) * sy };
   }
 
-  function framePhoto(img) {
+  function framePhoto(img, frame) {
     const box = productBounds(img);
     if (!box) return;
-    const W = FRAME_W, H = FRAME_H, iw = img.naturalWidth, ih = img.naturalHeight;
-    const s = Math.min(FIT_W * W / box.w, FIT_H * H / box.h, FIT_AREA * W / Math.sqrt(box.w * box.h), 4);
+    const { W, H } = frame, iw = img.naturalWidth, ih = img.naturalHeight;
+    const s = Math.min(frame.fitW * W / box.w, frame.fitH * H / box.h, frame.area * W / Math.sqrt(box.w * box.h), 4);
     const dx = W / 2 - (box.x + box.w / 2) * s;
-    const dy = H / 2 - (box.y + box.h / 2) * s;
+    const dy = H * frame.cy - (box.y + box.h / 2) * s;
 
     const out = document.createElement("canvas");
     out.width = W; out.height = H;
